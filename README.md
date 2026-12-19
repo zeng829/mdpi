@@ -1,37 +1,53 @@
-# Atmosphere 清单修订与核查
+# Reproducibility materials for event-scale typhoon RI probabilities
 
-当前采用 `Atmosphere_Submission_Revised.docx` 及同名 PDF。在浮点精度修正版基础上，已按要求明确 CF、CM 和 r，补充 Table 4 附近的 FAR 公式、舍入规则、主集成与稳定性实验的种子关系，以及 Fig.7 非主定义独立拟合和阈值选择流程。Fig.6(c) 图题已改为 “Average precision (AP)”。文字修订可运行 `src/submission_text_revision.py`，其输入为上一版精度修正 Word，Fig.6 由 `src/restore_original_figures.py` 的 `figure6()` 导出。
+This package accompanies *Calibrated Event-Scale Probabilities for 24-Hour Typhoon Rapid Intensification: Reliability, Thresholds, and Stability* by Jun Liu, Weixing Zeng, Zihan Liu and Yan Liu.
 
-精度修正详见[浮点精度修正说明](浮点精度修正说明.md)。已修正 CSV 默认解析导致的阈值等值样本丢失，重新生成 bootstrap 并同步 Table 3。`full/final/test_predictions.csv` 与原始主预测逐字节一致，所有概率 CSV 读取须使用 `float_precision='round_trip'`。下列早期交付说明保留供追溯。
+Download `Atmosphere-reproducibility-v1.0.zip` from [Releases](https://github.com/zeng829/mdpi/releases/tag/v1.0), extract it, and open a terminal in the extracted directory before running the commands below.
 
-**当前交付为完整重建版本。** 请先看[完成报告](完成报告.md)，采用`Atmosphere_Full_Revised.docx`和同名PDF，以及`full/`下的结果。已完成完整ERA5重提取、204项实验、8年滚动验证、逐样本来源追溯及Word13页检查。下文保留第一轮核查说明，仅作历史记录；其中“未完成”状态已由完成报告更新。
+## Run the archived-results checks
 
-提交前逐项一致性状态见[一致性复核](一致性复核.md)。图3已补十等宽箱计数；正文和表格阈值指标由同一CSV生成；参考文献已区分中英文刊。复现ZIP仅为本地交付，尚未上传/关联投稿系统或公共仓库，不能把本地完成当成已完成投稿材料挂载。
+Use Python 3.9.13. Create an isolated environment and install the recorded dependencies.
 
-完整版本复跑顺序：`src/full_rebuild.py` → `src/revised_training.py --full` → `src/full_suite.py` → `src/full_postprocess.py` → `src/verify_full.py` → `src/export_all_samples.py`。正文用随Codex提供的Python运行`src/build_full_manuscript.py`；`src/render_word.vbs`用于本机32位Word导出PDF。当前环境需要在沙盒外调用Word文档接口，普通沙盒调用失败不代表Word未安装。
-
-原始项目：`../ri_causal_discovery`。本目录保留旧实验复算与新实验两个独立结果集，未覆盖原始代码、数据、论文。
-
-- [逐项核查报告](核查报告.md)：结论、证据、限制和剩余事项。
-- `Atmosphere_Audited.docx`：基于桌面原稿的核查副本；主文保留旧实验并修正已证实错误，附录明确列出新实验。
-- `results/`：旧冻结预测复算、时间匹配、目标重建、固定阈值风暴 bootstrap。
-- `rerun/`：改变训练设置后的独立 24 h 实验；包含模型权重、预处理器、校准器、校准/测试原始和校准概率。
-- `figures/`：分别由旧/新冻结预测生成的 ROC、PR、可靠性及阈值成本图。
-- `source_original/`：关键源代码和两个输入 Word 的快照。
-
-## 运行
-
-本机实验环境为 `C:\Users\123\anaconda3\python.exe`，Python 3.9.13、scikit-learn 1.0.2、PyTorch 2.7.1+cu118，CUDA 可用。不要用 PATH 中的 Python 3.8 环境。
-
-```powershell
-& 'C:\Users\123\anaconda3\python.exe' -u atmosphere_revision_20261219\src\audit.py
-& 'C:\Users\123\anaconda3\python.exe' atmosphere_revision_20261219\src\test_revision.py
-& 'C:\Users\123\anaconda3\python.exe' -u atmosphere_revision_20261219\src\revised_training.py
-& 'C:\Users\123\anaconda3\python.exe' -u atmosphere_revision_20261219\src\finalize.py
+```sh
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py verify
+python run.py bootstrap
+python run.py figures
 ```
 
-按上述顺序执行，必须先完成源文件时间核查再训练。`audit.py --times-only` 只重算样本/指标/时间和来源清单，复用已经保存的 bootstrap/可靠性数据。`revised_training.py --evaluate-only` 从已训练权重重新计算概率，仍会更新本目录内相应输出。
+`verify` checks SHA-256 hashes, all 21 main model/policy rows, calibration-selected thresholds and the frozen scores of 204 experiments. `bootstrap` regenerates all 56 main model intervals and eight paired intervals using 1,000 whole-storm draws with seed 42. `figures` regenerates the nine scientific figures from the supplied artifacts. CSV probabilities are read with `float_precision='round_trip'`, preserving exact threshold ties. Newly generated outputs are written to `reproduced/`.
 
-新实验使用 2000–2017 拟合、2018–2019 MLP 早停、2020–2022 校准及阈值选择、2023–2025 测试；所有基线也在 2000–2017 拟合。保留原超参数及五个 seed，不按照新测试得分调参。其目的为方法修正敏感性分析，不能替代尚未完成的全源数据重提取及全部稳健性实验重跑。中间缓存特征的历史来源未完全验证。
+## Refit from the processed sample table
 
-文稿构建使用随 Codex 提供的 Python 与 python-docx：`src/update_document.py`。本机缺少 LibreOffice，文稿尚未完成逐页渲染核验。
+```sh
+python run.py smoke
+python run.py retrain-primary
+python run.py retrain-suite
+```
+
+`smoke` refits the 24 h HGB model using all recorded fitting, calibration and test samples and compares its probabilities and threshold with the archive. `retrain-primary` fits the seven primary model configurations, including the five-seed MLP ensemble. `retrain-suite` fits the multilead, definition, ablation, seed, architecture, hyperparameter and rolling-origin suite. The MLP implementation requires a CUDA GPU. The recorded environment used PyTorch 2.7.1+cu118. For that build, install `torch==2.7.1` with `--index-url https://download.pytorch.org/whl/cu118` after installing the other requirements. CPU-only PyTorch supports verify, bootstrap and smoke. Fresh fits are written under `reproduced/`. Checkpoints in those directories enable resume.
+
+Frozen-result verification tests exact experimental data and scores. Refitting on a different GPU, numerical library or software version can change floating-point outputs. A newly fitted model must be compared to the stored reference probabilities and metrics before treating it as numerically equivalent.
+
+## Source data and raw extraction
+
+The archive includes the versioned IBTrACS source snapshot, target configuration, forecast index, processed 11,248-row feature table, frozen calibration/test probabilities, primary weights, experiment configurations and source-file hashes. Source providers are [NOAA/NCEI IBTrACS](https://www.ncei.noaa.gov/products/international-best-track-archive) and [Copernicus Climate Data Store](https://cds.climate.copernicus.eu/). Source products retain their providers' terms.
+
+Raw ERA5 NetCDF fields are supplied by the source provider. Their required relative paths, file sizes and SHA-256 values are in `atmosphere_revision_20261219/full/raw_source_checksums.csv`. Time traces are in `full/environment_trace.csv`. Dynamic fields comprise u/v at 250 and 850 hPa and geopotential at 500 hPa. Humidity uses 500 and 700 hPa, with a separate SST product. Extraction and aggregation are implemented in `src/full_rebuild.py` and `ri_causal_discovery/src/ri_probability_pipeline.py`.
+
+After providing the exact files at their relative paths, run `python run.py check-raw`. Perform extraction in a separate working copy with `python atmosphere_revision_20261219/src/full_rebuild.py`, then run the fitting commands against that rebuilt table. The delivered archive reproduces the processed-data experiments without those large raw grids. A provider's newly downloaded NetCDF may differ in encoding or revision, so the hashes distinguish exact archived-source replication from a fresh source-data reconstruction.
+
+## Files
+
+- `run.py` provides the portable entry point.
+- `requirements.txt` pins the numerical environment used for verification.
+- `MANIFEST.json` records the distributed files and their SHA-256 values.
+- `atmosphere_revision_20261219/full/main` contains the primary probabilities, weights, settings and scores.
+- `atmosphere_revision_20261219/full/suite` contains frozen calibration/test probabilities and configuration for all 204 experiments.
+- `atmosphere_revision_20261219/full/final` contains the reference analysis outputs and confidence intervals.
+- `atmosphere_revision_20261219/src` and `ri_causal_discovery/src` contain the analysis and training implementations.
+
+The target configuration's historical `split` field documents its original target-generation context. The fitting scripts define the reported four partitions as 2000–2017 fitting, 2018–2019 MLP stopping, 2020–2022 calibration and 2023–2025 testing.
